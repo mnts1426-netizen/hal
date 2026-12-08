@@ -352,7 +352,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const isTermStudent = () =>
     !!currentStudent && currentStudent.programId === TERM;
 
-  // أيام الخطة (الأحد إلى الأربعاء) تُسمَّع في جلسات الجمعة والسبت
+  // جلسات الخطة كما في ملفات المناهج: فجر الجمعة، عصر الجمعة، فجر السبت، عصر السبت
   const TERM_SLOTS = [
     { plan: "الأحد", session: "فجر الجمعة", offset: 0, dueHour: 12 },
     { plan: "الإثنين", session: "عصر الجمعة", offset: 0, dueHour: 18 },
@@ -394,7 +394,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const slot = TERM_SLOTS[(day - 1) % 4];
     const week = Math.floor((day - 1) / 4) + 1;
     const d = termSessionDate(track, day);
-    return `الأسبوع ${week} - ${slot.plan} (${slot.session}${d ? " " + hijriDayMonth(d) : ""})`;
+    return `الأسبوع ${week} - ${slot.session}${d ? " (" + hijriDayMonth(d) + ")" : ""}`;
   }
 
   function termDueCount(track) {

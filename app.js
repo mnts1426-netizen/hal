@@ -94,7 +94,7 @@ document.addEventListener("DOMContentLoaded", () => {
     return obj;
   }
 
-  // أيام خطة الفصل (الأحد إلى الأربعاء) تُسمَّع في جلسات الجمعة والسبت
+  // جلسات خطة الفصل كما في ملفات المناهج: فجر الجمعة، عصر الجمعة، فجر السبت، عصر السبت
   // dueHour: الساعة التي بعدها تُعتبر الجلسة منتهية عند حساب المواكبة
   const TERM_SLOTS = [
     { plan: "الأحد", session: "فجر الجمعة", offset: 0, dueHour: 12 },
@@ -138,7 +138,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const slot = TERM_SLOTS[(day - 1) % 4];
     const week = Math.floor((day - 1) / 4) + 1;
     const d = termSessionDate(track, day);
-    return `الأسبوع ${week} - ${slot.plan} (${slot.session}${d ? " " + hijriDayMonth(d) : ""})`;
+    return `الأسبوع ${week} - ${slot.session}${d ? " (" + hijriDayMonth(d) + ")" : ""}`;
   }
 
   // عدد جلسات الخطة التي انتهى وقتها حتى الآن
@@ -1942,7 +1942,7 @@ document.addEventListener("DOMContentLoaded", () => {
         createdAt: Date.now(),
       };
       if (isTerm()) {
-        // خطة الفصل بالأسابيع: كل أسبوع 4 أيام (الأحد إلى الأربعاء)
+        // خطة الفصل بالأسابيع: كل أسبوع 4 جلسات (فجر الجمعة إلى عصر السبت)
         const weeks =
           parseInt(document.getElementById("track-weeks-input").value) || 12;
         newTrack.totalDays = Math.min(60, Math.max(1, weeks)) * 4;
