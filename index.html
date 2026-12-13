@@ -1207,7 +1207,7 @@
               "
             >
               <div class="input-group" style="margin: 0; flex: 1">
-                <label>تاريخ التقرير</label>
+                <label id="report-date-label">تاريخ التقرير</label>
                 <input
                   type="date"
                   id="report-date-input"
@@ -1218,6 +1218,26 @@
                   class="term-only"
                   style="
                     display: none;
+                    font-size: 0.8rem;
+                    font-weight: 800;
+                    color: var(--primary-blue);
+                  "
+                ></span>
+              </div>
+              <!-- الفصل: نهاية الفترة (نفس اليوم = تقرير يوم واحد) -->
+              <div
+                class="input-group term-only"
+                style="margin: 0; flex: 1; display: none"
+              >
+                <label>إلى تاريخ</label>
+                <input
+                  type="date"
+                  id="report-date-to"
+                  class="modern-input"
+                />
+                <span
+                  id="report-date-to-hijri"
+                  style="
                     font-size: 0.8rem;
                     font-weight: 800;
                     color: var(--primary-blue);
@@ -1255,7 +1275,7 @@
               تقرير يوم: --
             </h3>
             <table class="modern-table">
-              <thead>
+              <thead id="reports-table-head">
                 <tr>
                   <th>الطالب</th>
                   <th>الحلقة</th>

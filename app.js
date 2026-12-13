@@ -1420,6 +1420,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
     const todayIso = new Date().toISOString().split("T")[0];
     document.getElementById("report-date-input").value = todayIso;
+    if (document.getElementById("report-date-to"))
+      document.getElementById("report-date-to").value = todayIso;
     if (document.getElementById("admin-record-date"))
       document.getElementById("admin-record-date").value = todayIso;
 
@@ -3340,15 +3342,179 @@ document.addEventListener("DOMContentLoaded", () => {
     .getElementById("generate-report-btn")
     .addEventListener("click", generateReport);
 
+  // ===== التقارير في الفصل: عمود المسار، وتقرير الفترة =====
+  // عناوين التقرير الأصلية (الصيفية) كما في الصفحة قبل أي تغيير
+  const reportHeadEl = document.getElementById("reports-table-head");
+  const reportHeadOriginal = reportHeadEl ? reportHeadEl.innerHTML : "";
+  function setReportHead(isRange) {
+    const head = document.getElementById("reports-table-head");
+    if (!head) return;
+    const th = (t) => `<th>${t}</th>`;
+    if (!isTerm()) {
+      head.innerHTML = reportHeadOriginal;
+      head
+        .querySelectorAll(".term-only")
+        .forEach((el) => (el.style.display = "none"));
+    }
+    else if (!isRange)
+      head.innerHTML = `<tr>${[
+        "الطالب",
+        "الحلقة",
+        "المسار",
+        "الحضور",
+        "أيام الحضور",
+        "ما تم إنجازه اليوم",
+        "إجمالي الحفظ (الأحاديث)",
+        "عدد الصفحات المنجزة",
+        "ملاحظات",
+      ]
+        .map(th)
+        .join("")}</tr>`;
+    else
+      head.innerHTML = `<tr>${[
+        "الطالب",
+        "الحلقة",
+        "المسار",
+        "الحضور في الفترة",
+        "مرات التسميع",
+        "الأحاديث المحفوظة في الفترة",
+        "الصفحات المحفوظة في الفترة",
+        "إجمالي الحفظ (الأحاديث)",
+      ]
+        .map(th)
+        .join("")}</tr>`;
+  }
+
+  function reportTrackName(student) {
+    const t = window.db.tracks.find((x) => x.id === student.trackId);
+    const name = t && t.name ? t.name : "-";
+    return String(name).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+  }
+
+  // تقرير الفترة (الفصل): الحضور ومرات التسميع، وما حُفظ في الفترة من أحاديث وصفحات
+  // (يُحسب من السجلات التي فيها الحفظ قبل التسميع وبعده، وما قبل بدء ذلك "غير متوفر")
+  function generateRangeReport(tbody, students, from, to) {
+    const termRecords = window.db.dailyRecords;
+    let trackingStart = "";
+    termRecords.forEach((r) => {
+      if (typeof r.memTo === "number" && r.date && (!trackingStart || r.date < trackingStart))
+        trackingStart = r.date;
+    });
+    const available = !!trackingStart && to >= trackingStart;
+    const partial = available && from < trackingStart;
+    // الفترة تبدأ قبل بدء حساب الأحاديث والصفحات: تُذكر مرة واحدة تحت العنوان
+    if (partial) {
+      const title = document.getElementById("report-table-title");
+      if (title)
+        title.textContent += ` — الأحاديث والصفحات محسوبة من ${hijriDate(trackingStart)}`;
+    }
+    const naHtml = `<span style="color:var(--text-gray);">غير متوفر</span>`;
+    const cell = (v, extra) =>
+      `<td style="font-weight:bold; color:var(--primary-blue); text-align:center;"${extra || ""}>${v}</td>`;
+
+    let totalMem = 0;
+    let totalPages = 0;
+    let totalRecitations = 0;
+
+    students.forEach((student) => {
+      const recs = termRecords.filter(
+        (r) => r.studentId === student.id && r.date >= from && r.date <= to,
+      );
+      const circle = window.db.circles.find((c) => c.id === student.circleId) || { name: "" };
+      const cnt = { present: 0, late: 0, absent: 0, excused: 0 };
+      let recitations = 0;
+      let memGain = 0;
+      let pagesGain = 0;
+      recs.forEach((r) => {
+        if (cnt[r.attendance] !== undefined) cnt[r.attendance]++;
+        if (r.attendance === "present" || r.attendance === "late")
+          recitations += Math.max(1, recitationTimes(r).length);
+        if (typeof r.memTo === "number" && typeof r.memFrom === "number")
+          memGain += r.memTo - r.memFrom;
+        if (typeof r.pagesTo === "number" && typeof r.pagesFrom === "number")
+          pagesGain += r.pagesTo - r.pagesFrom;
+      });
+      memGain = Math.max(0, memGain);
+      pagesGain = Math.max(0, pagesGain);
+      totalRecitations += recitations;
+
+      const attParts = [];
+      if (cnt.present) attParts.push(`<span style="color:#166534;">حاضر ${cnt.present}</span>`);
+      if (cnt.late) attParts.push(`<span style="color:#b45309;">متأخر ${cnt.late}</span>`);
+      if (cnt.excused) attParts.push(`<span style="color:#0369a1;">مستأذن ${cnt.excused}</span>`);
+      if (cnt.absent) attParts.push(`<span style="color:#991b1b;">غائب ${cnt.absent}</span>`);
+      const attHtml = attParts.length ? attParts.join("<br>") : `<span style="color:var(--text-gray);">غير مسجل</span>`;
+
+      let memHtml = naHtml;
+      let pagesHtml = naHtml;
+      if (available) {
+        totalMem += memGain;
+        memHtml = `${memGain} حديثاً`;
+        if (termPagesDone(student) === null) pagesHtml = "-";
+        else {
+          totalPages += pagesGain;
+          pagesHtml = pagesText(pagesGain);
+        }
+      }
+
+      // إجمالي الحفظ الحالي (كما في تقرير اليوم)
+      const range = termPlanRange(student.trackId);
+      const count = termMemCount(student);
+      let totalStr = range.last ? `${count} من أصل ${range.last - range.first + 1}` : `${count}`;
+      const reached = reachedHadith(student, "mem");
+      if (reached)
+        totalStr += `<br><span style="font-size:0.75rem; color:var(--text-gray);">وصل إلى ح ${reached}</span>`;
+
+      tbody.innerHTML += `<tr>
+        <td style="font-weight:700;">${student.name}</td>
+        <td>${circle.name}</td>
+        <td style="font-size:0.85rem;">${reportTrackName(student)}</td>
+        <td style="font-weight:bold; font-size:0.85rem;">${attHtml}</td>
+        ${cell(recitations)}
+        ${cell(memHtml)}
+        ${cell(pagesHtml)}
+        <td style="font-weight:bold; color:var(--primary-blue);" dir="rtl">${totalStr}</td>
+      </tr>`;
+    });
+
+    if (students.length > 0) {
+      tbody.innerHTML += `
+        <tr style="background-color: var(--primary-light); border-top: 2px solid var(--primary-blue);">
+          <td colspan="4" style="text-align: left; font-weight: 800; color: var(--primary-blue); font-size: 1rem; padding: 12px;">إجمالي الفترة للطلاب أعلاه:</td>
+          <td style="font-weight: 900; color: var(--danger-btn); text-align:center; padding: 12px;">${totalRecitations}</td>
+          <td colspan="3" style="font-weight: 900; color: var(--danger-btn); font-size: 1.1rem; padding: 12px;">${available ? `${totalMem} حديثاً — ${pagesText(totalPages)}${partial ? ` (من ${hijriDate(trackingStart)})` : ""}` : "الأحاديث والصفحات: غير متوفر"}</td>
+        </tr>`;
+    }
+  }
+
   function generateReport() {
     const tbody = document.getElementById("reports-table-body");
     if (!tbody) return;
     tbody.innerHTML = "";
-    const dateInput = document.getElementById("report-date-input").value;
-    document.getElementById("report-table-title").textContent =
-      `تقرير الإنجاز والمتابعة (يوم: ${isTerm() ? hijriDate(dateInput) : dateInput})`;
+    let dateInput = document.getElementById("report-date-input").value;
+    // الفصل: تقرير فترة (من تاريخ إلى تاريخ)، ونفس اليوم = تقرير يوم واحد كما كان
+    const toEl = document.getElementById("report-date-to");
+    let dateTo = isTerm() && toEl ? toEl.value : "";
+    if (dateTo && dateInput && dateTo < dateInput) {
+      const tmp = dateInput;
+      dateInput = dateTo;
+      dateTo = tmp;
+    }
+    const isRange = isTerm() && !!dateTo && !!dateInput && dateTo !== dateInput;
+    const dateLabel = document.getElementById("report-date-label");
+    if (dateLabel)
+      dateLabel.textContent = isTerm() ? "من تاريخ" : "تاريخ التقرير";
     const reportHijri = document.getElementById("report-date-hijri");
-    if (reportHijri) reportHijri.textContent = hijriDate(dateInput);
+    if (reportHijri)
+      reportHijri.textContent = hijriDate(
+        document.getElementById("report-date-input").value,
+      );
+    const toHijri = document.getElementById("report-date-to-hijri");
+    if (toHijri) toHijri.textContent = toEl && toEl.value ? hijriDate(toEl.value) : "";
+    setReportHead(isRange);
+    document.getElementById("report-table-title").textContent = isRange
+      ? `تقرير الإنجاز والمتابعة (من: ${hijriDate(dateInput)} إلى: ${hijriDate(dateTo)})`
+      : `تقرير الإنجاز والمتابعة (يوم: ${isTerm() ? hijriDate(dateInput) : dateInput})`;
 
     let studentsToReport = window.db.students;
     if (currentUser.role === "teacher") {
@@ -3363,6 +3529,7 @@ document.addEventListener("DOMContentLoaded", () => {
       studentsToReport = studentsToReport.filter(
         (s) => s.circleId === filterVal,
       );
+    if (isRange) return generateRangeReport(tbody, studentsToReport, dateInput, dateTo);
     const dayRecords = window.db.dailyRecords.filter(
       (r) => r.date === dateInput,
     );
@@ -3456,6 +3623,7 @@ document.addEventListener("DOMContentLoaded", () => {
       tbody.innerHTML += `<tr>
         <td style="font-weight:700;">${student.name}</td>
         <td>${circle.name}</td>
+        ${isTerm() ? `<td style="font-size:0.85rem;">${reportTrackName(student)}</td>` : ""}
         <td style="color:${attColor}; font-weight:bold;">${attText}</td>
         <td style="font-weight:bold; color:var(--primary-blue); text-align:center;">${totalAttendedDays}</td>
         <td style="font-size:0.8rem;">${tasksCompleted}</td>
@@ -3468,7 +3636,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (studentsToReport.length > 0) {
       tbody.innerHTML += `
         <tr style="background-color: var(--primary-light); border-top: 2px solid var(--primary-blue);">
-          <td colspan="5" style="text-align: left; font-weight: 800; color: var(--primary-blue); font-size: 1rem; padding: 12px;">إجمالي الأحاديث المسمّعة للطلاب أعلاه:</td>
+          <td colspan="${isTerm() ? 6 : 5}" style="text-align: left; font-weight: 800; color: var(--primary-blue); font-size: 1rem; padding: 12px;">إجمالي الأحاديث المسمّعة للطلاب أعلاه:</td>
           <td colspan="${isTerm() ? 3 : 2}" style="font-weight: 900; color: var(--danger-btn); font-size: 1.1rem; padding: 12px;">${totalReportHadiths} حديثاً${isTerm() ? ` — ${pagesText(totalReportPages)}` : ""}</td>
         </tr>`;
     }
@@ -3867,6 +4035,9 @@ document.addEventListener("DOMContentLoaded", () => {
             const sTimeEl = e.target.elements["session_time"];
             const sTime = sTimeEl ? sTimeEl.value : "غير محدد";
             const notes = e.target.elements["notes"].value;
+            // الفصل: ما حفظه الطالب قبل هذا الحفظ (لتقرير الفترة)
+            const memCountBefore = isTerm() ? termMemCount(student) : 0;
+            const pagesBefore = isTerm() ? termPagesDone(student) || 0 : 0;
 
             // الفصل: الأوقات السابقة كما هي (إلا ما عُدّل منها في خانته)، ووقت جديد تلقائي لكل تسميع جديد
             let recTimesNew = [];
@@ -4026,6 +4197,17 @@ document.addEventListener("DOMContentLoaded", () => {
                   notes,
                   recitedAt: recTimesNew.length ? recTimesNew[0].at : null,
                   times: recTimesNew,
+                  // الحفظ قبل أول تسميع في هذا اليوم وبعد آخر تسميع (عدد الأحاديث والصفحات)
+                  memFrom:
+                    record && typeof record.memFrom === "number"
+                      ? record.memFrom
+                      : memCountBefore,
+                  memTo: termMemCount(student),
+                  pagesFrom:
+                    record && typeof record.pagesFrom === "number"
+                      ? record.pagesFrom
+                      : pagesBefore,
+                  pagesTo: termPagesDone(student) || 0,
                   recordedBy: currentUser.name,
                   programId: TERM,
                   timestamp: Date.now(),
